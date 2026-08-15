@@ -16,6 +16,7 @@ class ValidateOfferAction
                 'offer' => null,
                 'discount_amount' => 0,
                 'message' => 'Invalid offer code',
+                
             ];
         }
 

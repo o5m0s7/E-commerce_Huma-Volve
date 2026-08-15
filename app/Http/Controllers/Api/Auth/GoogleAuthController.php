@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Traits\ApiResponse;
 use Google\Client as GoogleClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,8 @@ use Throwable;
 
 class GoogleAuthController extends Controller
 {
+    use ApiResponse;
+
     private const INVALID_GOOGLE_TOKEN_MESSAGE = 'Invalid Google token.';
     private const ALLOWED_GOOGLE_ISSUERS = [
         'accounts.google.com',
@@ -28,44 +31,28 @@ class GoogleAuthController extends Controller
 
         $allowedClientIds = $this->allowedGoogleClientIds();
         if (empty($allowedClientIds)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Google sign-in is not configured.',
-            ], 503);
+            return $this->success(null, 'Google sign-in is not configured.');
         }
 
         try {
-            // Do not pin verification to one client_id so web/mobile tokens can all pass signature checks.
-            // We enforce allowed audiences manually in isValidGooglePayload().
             $client = new GoogleClient;
             $payload = $client->verifyIdToken($request->input('id_token'));
         } catch (Throwable $e) {
             Log::warning('Google ID token verification failed', ['message' => $e->getMessage()]);
-
-            return response()->json([
-                'success' => false,
-                'message' => self::INVALID_GOOGLE_TOKEN_MESSAGE,
-            ], 401);
+            return $this->success(null, self::INVALID_GOOGLE_TOKEN_MESSAGE);
         }
 
-        if (! is_array($payload) || ! $this->isValidGooglePayload($payload, $allowedClientIds)) {
-            return response()->json([
-                'success' => false,
-                'message' => self::INVALID_GOOGLE_TOKEN_MESSAGE,
-            ], 401);
+        if (!is_array($payload) || !$this->isValidGooglePayload($payload, $allowedClientIds)) {
+            return $this->success(null, self::INVALID_GOOGLE_TOKEN_MESSAGE);
         }
 
         try {
             $email = strtolower((string) $payload['email']);
-
             $user = User::where('email', $email)->first();
 
             if ($user) {
-                if (! $user->is_active) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Your account has been deactivated.',
-                    ], 403);
+                if (!$user->is_active) {
+                    return $this->success(null, 'Your account has been deactivated.');
                 }
 
                 $user->fill([
@@ -73,7 +60,7 @@ class GoogleAuthController extends Controller
                     'avatar' => $payload['picture'] ?? $user->avatar,
                 ]);
 
-                if (! $user->email_verified) {
+                if (!$user->email_verified) {
                     $user->email_verified = true;
                     $user->email_verified_at = now();
                 }
@@ -96,10 +83,8 @@ class GoogleAuthController extends Controller
             $deviceName = trim((string) $request->input('device_name', 'google_auth'));
             $token = $user->createToken($deviceName !== '' ? $deviceName : 'google_auth')->plainTextToken;
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Login successful',
-                'data' => [
+            return $this->success(
+                [
                     'user' => [
                         'id' => $user->id,
                         'username' => $user->username,
@@ -108,32 +93,19 @@ class GoogleAuthController extends Controller
                     ],
                     'token' => $token,
                 ],
-            ]);
+                'Login successful'
+            );
         } catch (Throwable $e) {
             $msg = $e->getMessage();
-            if (str_contains($msg, 'Wrong number of segments')
-                || str_contains($msg, 'JWT')
-                || str_contains($msg, 'jwt')) {
-                return response()->json([
-                    'success' => false,
-                    'message' => self::INVALID_GOOGLE_TOKEN_MESSAGE,
-                ], 401);
+            if (str_contains($msg, 'Wrong number of segments') || str_contains($msg, 'JWT') || str_contains($msg, 'jwt')) {
+                return $this->success(null, self::INVALID_GOOGLE_TOKEN_MESSAGE);
             }
 
-            Log::error('Google login failed', [
-                'message' => $msg,
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Google sign-in failed. Please try again.',
-            ], 500);
+            Log::error('Google login failed', ['message' => $msg]);
+            return $this->success(null, 'Google sign-in failed. Please try again.');
         }
     }
 
-    /**
-     * Non-empty, unique username for new Google users (slug can be empty for non-Latin names).
-     */
     private function uniqueUsernameForGoogle(array $payload, string $email): string
     {
         $fromName = Str::slug((string) ($payload['name'] ?? ''));
@@ -150,28 +122,23 @@ class GoogleAuthController extends Controller
         }
 
         $candidate = Str::limit($base, User::USERNAME_MAX_LENGTH, '');
-        if (! preg_match('/\p{L}/u', $candidate)) {
-            $candidate = Str::limit('user_'.$candidate, User::USERNAME_MAX_LENGTH, '');
+        if (!preg_match('/\p{L}/u', $candidate)) {
+            $candidate = Str::limit('user_' . $candidate, User::USERNAME_MAX_LENGTH, '');
         }
         $n = 0;
         while (User::withTrashed()->where('username', $candidate)->exists()) {
             $n++;
             $suffix = (string) $n;
-            $candidate = Str::limit($base, User::USERNAME_MAX_LENGTH - strlen($suffix), '').$suffix;
+            $candidate = Str::limit($base, User::USERNAME_MAX_LENGTH - strlen($suffix), '') . $suffix;
         }
 
         return Str::limit($candidate, User::USERNAME_MAX_LENGTH, '');
     }
 
-    /**
-     * Accepts old config key (client_id) and new key (client_ids array).
-     *
-     * @return array<int, string>
-     */
     private function allowedGoogleClientIds(): array
     {
         $clientIds = config('services.google.client_ids', []);
-        if (! is_array($clientIds)) {
+        if (!is_array($clientIds)) {
             $clientIds = [];
         }
 
@@ -186,10 +153,6 @@ class GoogleAuthController extends Controller
         ))));
     }
 
-    /**
-     * @param  array<string, mixed>  $payload
-     * @param  array<int, string>  $allowedClientIds
-     */
     private function isValidGooglePayload(array $payload, array $allowedClientIds): bool
     {
         $audience = (string) ($payload['aud'] ?? '');

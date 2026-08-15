@@ -13,18 +13,21 @@ use App\Http\Controllers\Api\Admin\AdminSettingController;
 use App\Http\Controllers\Api\Admin\AdminSubcategoryController;
 use App\Http\Controllers\Api\Admin\AdminUserController;
 use App\Http\Controllers\Api\Auth\GoogleAuthController;
-use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\Auth\AuthController;
 use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ChatbotController;
 use App\Http\Controllers\Api\ContactController;
-use App\Http\Controllers\Api\CreateOrderController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\FaqController;
 use App\Http\Controllers\Api\FavoriteController;
+use App\Http\Controllers\Api\MealBrandController;
 use App\Http\Controllers\Api\MealController;
+use App\Http\Controllers\Api\MealListingController;
+use App\Http\Controllers\Api\NotificationBulkController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\NotificationSettingsController;
+use App\Http\Controllers\Api\NotificationStatusController;
 use App\Http\Controllers\Api\OfferController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
@@ -61,7 +64,7 @@ Route::prefix('auth')->group(function () {
 
 // Protected routes - Require authentication
 Route::middleware('auth:sanctum')->group(function () {
-    
+
     // Auth routes
     Route::prefix('auth')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
@@ -100,20 +103,21 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/category/{category}', [NotificationSettingsController::class, 'updateCategory']);
     });
 
+    // Notification routes - مقسمة لـ 3 Controllers
     Route::prefix('notifications')->group(function () {
         Route::get('/', [NotificationController::class, 'index']);
         Route::get('/with-resources', [NotificationController::class, 'indexWithResources']);
-        Route::get('/stats', [NotificationController::class, 'stats']);
-        Route::get('/unread-count', [NotificationController::class, 'unreadCount']);
-        Route::get('/recent', [NotificationController::class, 'recent']);
-        Route::get('/{id}', [NotificationController::class, 'show']);
-        Route::put('/{id}/read', [NotificationController::class, 'markAsRead']);
-        Route::put('/{id}/unread', [NotificationController::class, 'markAsUnread']);
-        Route::delete('/{id}', [NotificationController::class, 'destroy']);
-        Route::put('/mark-all-read', [NotificationController::class, 'markAllAsRead']);
-        Route::delete('/delete-multiple', [NotificationController::class, 'destroyMultiple']);
-        Route::delete('/clear-all', [NotificationController::class, 'clearAll']);
+        Route::get('/stats', [NotificationBulkController::class, 'stats']);
+        Route::get('/unread-count', [NotificationStatusController::class, 'unreadCount']);
+        Route::get('/recent', [NotificationStatusController::class, 'recent']);
         Route::get('/type/{type}', [NotificationController::class, 'byType']);
+        Route::get('/{id}', [NotificationController::class, 'show']);
+        Route::put('/{id}/read', [NotificationStatusController::class, 'markAsRead']);
+        Route::put('/{id}/unread', [NotificationStatusController::class, 'markAsUnread']);
+        Route::put('/mark-all-read', [NotificationStatusController::class, 'markAllAsRead']);
+        Route::delete('/{id}', [NotificationController::class, 'destroy']);
+        Route::delete('/delete-multiple', [NotificationBulkController::class, 'destroyMultiple']);
+        Route::delete('/clear-all', [NotificationBulkController::class, 'clearAll']);
     });
 
     // Cart routes
@@ -165,16 +169,16 @@ Route::middleware('auth:sanctum')->group(function () {
     // Dashboard route
     Route::get('/dashboard', [DashboardController::class, 'index']);
 
-    // Personalized "frequency" meals
-    Route::get('/frequency', [MealController::class, 'frequency']);
+    // Frequency meals - MealListingController
+    Route::get('/frequency', [MealListingController::class, 'frequency']);
 
     /*
     |--------------------------------------------------------------------------
-    | Admin Routes
+    | Admin API Routes
     |--------------------------------------------------------------------------
     */
     Route::middleware('admin')->prefix('admin')->group(function () {
-        
+
         // Dashboard
         Route::get('dashboard/stats', [AdminDashboardController::class, 'stats']);
         Route::get('dashboard/revenue-chart', [AdminDashboardController::class, 'revenueChart']);
@@ -241,17 +245,22 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 });
 
-// Public routes
-Route::get('/meals/today', [MealController::class, 'today']);
-Route::get('meals/hot', [MealController::class, 'hot']);
-Route::get('/meals/recommendations', [MealController::class, 'recommendations']);
-Route::get('/meals', [MealController::class, 'index']);
-Route::get('/meals/{id}', [MealController::class, 'show']);
-Route::get('/new-products', [MealController::class, 'newProducts']);
-Route::get('best-sells', [MealController::class, 'bestSells']);
-Route::get('sliders', [MealController::class, 'slider']);
-Route::get('brands', [MealController::class, 'brands']);
-Route::get('more-to-explore', [MealController::class, 'moreToExplore']);
+// Public Meal Routes - مقسمة لـ 3 Controllers
+Route::prefix('meals')->group(function () {
+    Route::get('/', [MealController::class, 'index']);
+    Route::get('/{id}', [MealController::class, 'show']);
+    Route::get('/today', [MealListingController::class, 'today']);
+    Route::get('/hot', [MealBrandController::class, 'hot']);
+    Route::get('/recommendations', [MealListingController::class, 'recommendations']);
+});
+
+Route::get('/frequency', [MealListingController::class, 'frequency']);
+Route::get('/new-products', [MealListingController::class, 'newProducts']);
+Route::get('/best-sells', [MealBrandController::class, 'bestSells']);
+Route::get('/sliders', [MealBrandController::class, 'slider']);
+Route::get('/brands', [MealBrandController::class, 'brands']);
+Route::get('/more-to-explore', [MealListingController::class, 'moreToExplore']);
+
 Route::get('settings', [SettingController::class, 'index']);
 Route::get('special-notes', [SpecialNoteController::class, 'index']);
 
